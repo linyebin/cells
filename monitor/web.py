@@ -769,29 +769,12 @@ def _run_intent(pid: str, msg: str) -> str:
 
 
 def _follow_run(pid: str, cfg: dict, proc, log_path: str) -> None:
-    """跟随 live_status.json 持续刷新需求账本（供右侧条形图），对话只报开始/结束。"""
-    from simple import req_ledger
-    status = str(cfg.get("结果文件") or "")
-    ledger_path = DATA / pid / "ledger" / "live_ledger.json"
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    box = {}
-
-    def _ledger():
-        try:
-            box["out"] = req_ledger.live(status, interval=1.0, pid=pid,
-                                         save=str(ledger_path), max_idle=180)
-        except Exception as e:                                  # noqa: BLE001
-            box["err"] = "%s: %s" % (type(e).__name__, e)
-
-    threading.Thread(target=_ledger, daemon=True).start()
+    """跟随运行进程，结束后把结果与日志尾部回写对话。"""
     while proc.poll() is None:
         time.sleep(2.0)
     rc = proc.returncode
-    msg = ["运行结束：%s。需求执行情况见右侧条形图。"
-           % ("正常退出" if rc == 0 else "退出码 %s" % rc)]
-    if box.get("err"):
-        msg.append("需求跟随异常：%s" % box["err"])
-    elif rc not in (0, None):
+    msg = ["运行结束：%s。" % ("正常退出" if rc == 0 else "退出码 %s" % rc)]
+    if rc not in (0, None):
         try:
             lines = Path(log_path).read_text(encoding="utf-8",
                                              errors="replace").splitlines()
@@ -1001,13 +984,6 @@ def _start_run(pid: str, observe: bool = False, level: str = "") -> dict:
             ledger_path.unlink()
         except FileNotFoundError:
             pass
-        # 进关要 40~60 秒：先落一份“未执行”账本，让需求条立刻显示出来
-        if pid == "植物大战僵尸":
-            try:
-                from simple import req_ledger
-                req_ledger.Ledger(pid=pid).save(ledger_path)
-            except Exception:                                  # noqa: BLE001
-                pass
         RUNS[pid] = {"proc": proc, "log": str(log_path), "at": time.time()}
     threading.Thread(target=_follow_run, args=(pid, cfg, proc, str(log_path)),
                      daemon=True).start()
@@ -1034,24 +1010,6 @@ def _stop_run(pid: str) -> dict:
 # ---------------------------------------------------------------- 对话模板
 #: 每个项目自己的文字分析模式；首次使用会落盘到 data/<pid>/chat_template.json
 CHAT_TEMPLATES = {
-    "植物大战僵尸": {
-        "项目词": ["植物", "僵尸", "关卡", "阳光", "向日葵", "射手", "豌豆"],
-        "运行词": ["运行", "执行", "开始", "打一局", "跑一局", "来一局", "观察"],
-        "默认": {"范围": "1-6", "关卡": "6", "finish": "游戏胜利"},
-        "模块": {
-            "data": {"文件": "data.json",
-                     "关键词": ["数据", "场景", "关卡", "初始", "模拟", "信息"],
-                     "抽取": {"范围": r"\d+\s*[-~到]\s*\d+"}},
-            "start": {"文件": "start.json",
-                      "关键词": ["开始", "开局", "启动", "进入", "初始"]},
-            "action": {"文件": "action.json",
-                       "关键词": ["操作", "动作", "种植", "收集", "豌豆", "向日葵",
-                                  "射手", "铲", "种"]},
-            "finish": {"文件": "finish.json",
-                       "关键词": ["完成", "判据", "胜利", "失败", "需求", "结束", "目标"]},
-        },
-        "无关词": ["你好", "谢谢", "在吗", "天气", "你是谁", "笑话"],
-    },
     "贪吃蛇4": {
         "项目词": ["贪吃蛇", "蛇", "食物", "得分", "撞墙", "咬到"],
         "运行词": ["运行", "执行", "开始", "玩", "吃", "跑"],
@@ -1218,20 +1176,7 @@ def _project_answer(pid: str, msg: str, an: dict) -> dict:
                 "其它" if any(k in msg for k in ("其它", "其它内容", "调优", "赚钱", "扩展")) else "全部")
         return {"reply": plan + "\n\n" + explore_text(pid, mode),
                 "模型": "explore", "分析": "需求生成与验证"}
-    if pid == "植物大战僵尸" and any(k in msg for k in ("外部信息", "对局记录", "外部对局")):
-        from simple.pvz_flow import run_scope_text, run_text as pvz_text
-        body = run_scope_text() if "对比" in msg else pvz_text()
-        head = "\n".join(x for x in plan.splitlines()
-                         if not x.startswith(("已解析输入", "数据范围：", "运行关卡：")))
-        return {"reply": head + "\n\n" + body, "模型": "pvz_flow",
-                "分析": "外部信息 → 五件套 → 事项验证 → 未决派生项目"}
     if an.get("运行"):
-        if pid == "植物大战僵尸":
-            out = _start_run(pid, observe=("观察" in msg),
-                             level=str(an["参数"].get("关卡") or ""))
-            out["reply"] = plan + "\n\n" + out["reply"]
-            out["分析"] = plan
-            return out
         if pid in ("贪吃蛇", "贪吃蛇4"):
             if any(k in msg for k in ("原始动作", "不用脚本", "没有脚本", "只有上下左右",
                                       "上下左右", "修正", "纠错", "自动修")):

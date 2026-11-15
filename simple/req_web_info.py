@@ -217,38 +217,7 @@ def collect(project: str = "", force: bool = False, write: bool = True) -> dict:
     return {"text": text, "结果": led}
 
 
-def ingest_play(record: str = "") -> dict:
-    """把一局人工对局记录当作外部信息，交给项目调配。"""
-    from simple import pvz_flow
-    info = pvz_flow.brief(record or None)
-    item = {"项目": "植物大战僵尸",
-            "原因": "用户手动对局 1-3 通关，作为可复现的外部做法"}
-    results = [{"标题": "对局记录：%s 通关" % info.get("关卡终点"),
-                "摘要": info["摘要"], "链接": info["记录"], "来源": "人工对局记录"}]
-    q = "按对局记录生成 start/action/finish/data/environment 并模拟验证"
-    _to_dispatch(item, q, results, suggest=q)
-    led = [{"id": "W1", "名称": "外部对局记录：植物大战僵尸 1-3",
-            "状态": "完成", "层级": "分需求", "依据": info["摘要"],
-            "来源": "人工对局记录", "查询": q, "结果": results,
-            "创建时间": time.time(), "完成时间": time.time()}]
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "ledger").mkdir(exist_ok=True)
-    (OUT / "ledger" / "snake_ledger.json").write_text(json.dumps(
-        {"meta": {"pid": PID, "更新": time.strftime("%Y-%m-%d %H:%M:%S")},
-         "requirements": led, "summary": {"项目数": 1, "检索": 1, "结果": "完成"}},
-        ensure_ascii=False, indent=2), encoding="utf-8")
-    text = "\n".join(["【外部信息获取】%s" % time.strftime("%Y-%m-%d %H:%M:%S"),
-                      "1) 植物大战僵尸 ｜ 触发：%s" % item["原因"],
-                      "   来源：%s" % info["记录"],
-                      "   摘要：%s" % info["摘要"],
-                      "   建议需求：%s" % q,
-                      "   已写入 项目调配/收件箱",
-                      ])
-    (OUT / "report.md").write_text(text + "\n", encoding="utf-8")
-    return {"text": text, "记录": info["记录"], "摘要": info["摘要"]}
-
-
-def ingest_text(text: str, project: str = "植物大战僵尸", title: str = "外部做法",
+def ingest_text(text: str, project: str = "贪吃蛇4", title: str = "外部做法",
                 suggest: str = "") -> dict:
     """把一段外部对话/方法当作外部信息，交给项目调配。"""
     msg = (text or "").strip()
@@ -297,19 +266,14 @@ def main() -> int:
     ap.add_argument("--project", default="")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--list", action="store_true")
-    ap.add_argument("--ingest-play", nargs="?", const="", default=None,
-                    help="把一局人工对局记录当作外部信息交给项目调配")
     ap.add_argument("--ingest-text", default=None,
                     help="把一段外部对话/方法当作外部信息交给项目调配")
     ap.add_argument("--title", default="外部做法")
     ap.add_argument("--suggest", default="")
     a = ap.parse_args()
     if a.ingest_text is not None:
-        print(ingest_text(a.ingest_text, a.project or "植物大战僵尸",
+        print(ingest_text(a.ingest_text, a.project or "贪吃蛇4",
                           a.title, a.suggest)["text"])
-        return 0
-    if a.ingest_play is not None:
-        print(ingest_play(a.ingest_play)["text"])
         return 0
     if a.list:
         for it in _scan():

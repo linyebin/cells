@@ -22,7 +22,7 @@
         build_template=lambda cand: Template(...),   # 候选通过后如何变成模板
     ).step(t, view)
 
-这样任何项目（贪吃蛇、植物大战僵尸、其它游戏/业务流程）都只写适配层，
+这样任何项目（贪吃蛇、其它游戏/业务流程）都只写适配层，
 执行筛选、完成判定、创建校验、模板转正与状态记录都在这里。
 """
 from __future__ import annotations
