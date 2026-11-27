@@ -84,6 +84,46 @@ def create_intent(msg: str) -> bool:
     return bool(CREATE_RE.search(str(msg or "")))
 
 
+PLAY_WORDS = ("玩", "做", "建", "开发", "创建", "新增", "来一局", "打一局",
+              "运行", "启动", "执行")
+
+
+def game_intent(msg: str) -> bool:
+    """对话里要玩/要做游戏：贪吃蛇、常见游戏名、泛化「玩 XX」。"""
+    m = str(msg or "")
+    if "贪吃蛇" in m:
+        return True
+    try:
+        from simple import project_factory
+    except ImportError:
+        import project_factory
+    title = project_factory.game_title(m)
+    if title:
+        return True
+    return any(k in m for k in ("小游戏", "游戏")) and any(w in m for w in PLAY_WORDS)
+
+
+DEMAND_KEYS = ("文字转图片", "文生图", "生成图片", "图片生成", "画图",
+               "C盘清理", "清理C盘", "磁盘清理", "空间清理")
+
+
+def demand_intent(msg: str) -> bool:
+    """对话里明确提出了一个能力需求（即使没有“做/建”）。"""
+    m = str(msg or "")
+    return any(k in m for k in DEMAND_KEYS)
+
+
+def _test_line(tgt: str) -> str:
+    """有执行入口才说“逐条真实执行”，否则如实说明缺入口。"""
+    try:
+        a = json.loads((DATA / tgt / "action.json").read_text(encoding="utf-8"))
+        if str(a.get("验证入口") or "").strip():
+            return "每个需求包已生成正向/负向/边界用例，心跳逐条真实执行"
+    except Exception:                                      # noqa: BLE001
+        pass
+    return "已生成文字测试用例；当前缺执行入口，补入口后心跳自动执行"
+
+
 def ensure_default() -> str:
     """默认项目：新建对话里跟任何项目都无关的内容统一落到这里，正常聊天。"""
     d = DATA / DEFAULT_PID
@@ -101,7 +141,7 @@ def ensure_default() -> str:
 
 def default_route(msg: str) -> str:
     """不属于任何已有项目、也不是建项目请求 → 返回默认项目 pid（用于在里面开新对话）。"""
-    if resolve(msg) or create_intent(msg):
+    if resolve(msg) or create_intent(msg) or game_intent(msg) or demand_intent(msg):
         return ""
     return ensure_default()
 
@@ -237,7 +277,59 @@ def run(msg: str) -> dict:
     target = resolve(msg)
     created = ""
     if not target:
-        if create_intent(msg):
+        if create_intent(msg) or demand_intent(msg) or game_intent(msg):
+            try:
+                from simple import req_flow
+            except ImportError:
+                import req_flow
+            got = req_flow.provision(msg, source="对话")
+            target = str(got.get("项目") or "")
+            created = target if got.get("新建") else ""
+            if target:
+                try:
+                    from simple import req_heartbeat as hb
+                except ImportError:
+                    import req_heartbeat as hb
+                try:
+                    from simple import req_flow as _rf
+                except ImportError:
+                    import req_flow as _rf
+                _llm_on = bool(_rf.apply_selected_model())
+                r = hb.tick(target, act=True, execute=True, llm_on=_llm_on)
+                made = []
+                try:
+                    made = req_flow.ensure_direct(target)
+                except Exception:                              # noqa: BLE001
+                    pass
+                core, total = "待执行", 0
+                try:
+                    fin = json.loads((DATA / target / "finish.json").read_text(encoding="utf-8"))
+                    core = str((fin.get("核心需求") or {}).get("状态") or "待执行")
+                    total = len(list((DATA / target / "requirements").glob("*/data.json")))
+                except Exception:                              # noqa: BLE001
+                    pass
+                reply = "\n".join([
+                    "【需求调配】%s" % got.get("依据", ""),
+                    "【承接项目】%s%s" % (target, "（新建）" if created else "（已有）"),
+                    "【事项】%s" % (got.get("事项") or "现有项目直接执行，不新建事项"),
+                    "【信息包】%s" % got.get("信息包", ""),
+                    "【心跳】状态=%s；最近动作=%s；下次检查=%s 秒"
+                    % (r.get("状态"), r.get("最近动作"), r.get("间隔秒")),
+                    "【核心需求】%s" % core,
+                    "【需求包】%d 个；本次新增分需求：%s"
+                    % (total, "、".join(made) if made else "无"),
+                    "【测试数据】%s" % _test_line(target),
+                ])
+                d = DATA / target / "tmp"
+                d.mkdir(parents=True, exist_ok=True)
+                with (d / "llm_chats.jsonl").open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                        "模型": "orchestrator", "来源": "web",
+                                        "提问": msg, "回复": reply, "usage": {}},
+                                       ensure_ascii=False) + "\n")
+                return {"reply": reply, "模型": "orchestrator",
+                        "分析": "需求调配→项目承接", "pid": target,
+                        "新建项目": created}
             target = _new_project(msg)
             created = target
         else:

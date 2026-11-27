@@ -16,3 +16,14 @@ venv/
 *.log
 .DS_Store
 Thumbs.db
+
+# 本地/私密配置（密钥、账号只放本机，不进仓库）
+*.local.json
+config.local.json
+.env
+.env.*
+
+# 编辑器与代理配置
+.trae/
+.idea/
+.vscode/
