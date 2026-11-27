@@ -49,6 +49,21 @@ python monitor/web.py                  # http://127.0.0.1:8090
 7. Each project has a heartbeat mechanism that supervises and triggers requirement generation and completion.
 
 
+## Usage
+
+Take "play snake" as an example:
+
+1. Type "play snake" in the input box.
+2. The system generates the corresponding snake game page and project skeleton.
+3. A set of requirements is generated at the same time, for example:
+   - Core requirement: the game opens normally
+   - Sub-requirement: eat more food
+   - Sub-requirement: control direction normally
+   - Sub-requirement: avoid hitting the wall
+   - Sub-requirement: avoid hitting itself
+4. Each requirement generates test cases and is actually executed; failures go through analysis, data completion, and entry completion.
+5. The heartbeat keeps checking and advancing unfinished requirements until all pass.
+
 ## Statement
 This project mainly explores a requirement-generation direction that resembles life. It favors the view that life is built not from complex algorithms, but from the accumulation of simple requirement patterns.
 The code is in the R&D stage and may have many issues. Those interested in this direction are welcome to explore and research together.
