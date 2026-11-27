@@ -249,8 +249,8 @@ def _word_srcs() -> list:
     env = os.environ.get("CELL_WORD_SRC")
     if env:
         out.append(Path(env))
-    out.append(Path(r"E:\code\cell_requires\data\word_to_image"))
     out.append(ROOT / "simple" / "templates" / "word_to_image")
+    out.append(ROOT / "data" / "word_to_image")
     return out
 
 
@@ -259,8 +259,8 @@ def _word_runner_srcs() -> list:
     env = os.environ.get("CELL_WORD_RUNNER")
     if env:
         out.append(Path(env))
-    out.append(Path(r"E:\code\cell_requires\simple\word_to_image_run.py"))
     out.append(ROOT / "simple" / "templates" / "word_to_image_run.py")
+    out.append(ROOT / "simple" / "word_to_image_run.py")
     return out
 
 
@@ -358,7 +358,7 @@ def _ensure_word_to_image(pid: str, module: str, inp: dict = None) -> str:
     _write(d / "评估.json", {
         "时间": _now(), "来源项目": pid, "模块": module,
         "原因": "项目调配没有可承接「文字转图片」的现成项目",
-        "事实": {"外部工程": r"E:\code\word_to_image", "承接方式": "复制调用器与项目数据"},
+        "事实": {"外部工程": os.environ.get("CELL_WORD_SRC") or "未内置（可用 CELL_WORD_SRC 指定）", "承接方式": "复制调用器与项目数据"},
         "结论": "新建项目", "项目": name,
     })
     return name

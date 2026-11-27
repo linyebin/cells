@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """word_to_image 需求调用器：启动服务 → 生成图片 → 核验落盘 → 失败分析。
 
-只读调用 E:/code/word_to_image，不修改其源码与配置。
+只读调用外部 word_to_image 工程（可用环境变量 CELL_WORD_TARGET 指定），不修改其源码与配置。
 """
 import argparse
 import hashlib
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 DATA = HERE / "data" / "word_to_image"
-TARGET = Path(r"E:\code\word_to_image")
+TARGET = Path(os.environ.get("CELL_WORD_TARGET") or (HERE / "word_to_image"))
 LEDGER = DATA / "ledger" / "word_to_image_ledger.json"
 RESULT = DATA / "tmp" / "运行结果.json"
 ANALYSIS = DATA / "tmp" / "失败分析.json"

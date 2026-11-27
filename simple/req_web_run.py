@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import time
@@ -261,7 +262,7 @@ def _execute(pid: str, picked: list) -> str:
 
 
 SN_URL = "http://127.0.0.1:8795"
-SN_DIR = Path(r"E:\code\cells\snake")
+SN_DIR = Path(os.environ.get("CELL_SNAKE_DIR") or (Path(__file__).resolve().parents[1] / "snake"))
 
 
 def _snake_get(path: str) -> dict:

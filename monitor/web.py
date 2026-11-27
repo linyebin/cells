@@ -786,7 +786,7 @@ def _follow_run(pid: str, cfg: dict, proc, log_path: str) -> None:
 
 
 SNAKE_URL = "http://127.0.0.1:8795"
-SNAKE_DIR = Path(r"E:\code\cells\snake")
+SNAKE_DIR = Path(os.environ.get("CELL_SNAKE_DIR") or (ROOT / "snake"))
 
 
 def _snake_alive() -> bool:
@@ -1416,6 +1416,30 @@ def _send_chat(pid: str, msg: str, via_inbox: bool = True) -> dict:
     return {"reply": text, "usage": usage, "模型": model}
 
 
+_JOBS = {}
+_JOBS_LOCK = threading.Lock()
+
+
+def _start_job(fn):
+    """把耗时任务放到后台线程，返回 job id。"""
+    job = "%x-%x" % (int(time.time() * 1000), threading.get_ident())
+    with _JOBS_LOCK:
+        _JOBS[job] = {"status": "running"}
+
+    def _work():
+        try:
+            out = fn()
+            with _JOBS_LOCK:
+                _JOBS[job] = {"status": "done", "result": out}
+        except Exception as e:                              # noqa: BLE001
+            with _JOBS_LOCK:
+                _JOBS[job] = {"status": "error",
+                              "error": "%s: %s" % (type(e).__name__, e)}
+
+    threading.Thread(target=_work, daemon=True).start()
+    return job
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):                               # noqa: D102
         pass
@@ -1450,6 +1474,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/settings":
             return self._send(200, json.dumps(_public_settings(_settings()),
                                               ensure_ascii=False).encode("utf-8"))
+        if u.path == "/api/job":
+            jid = (q.get("id") or [""])[0]
+            with _JOBS_LOCK:
+                obj = dict(_JOBS.get(jid) or {"status": "unknown"})
+            return self._send(200, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
         return self._send(404, b'{"error":"not found"}')
 
     def do_POST(self):                                          # noqa: N802
@@ -1498,8 +1527,11 @@ class Handler(BaseHTTPRequestHandler):
                     out = _send_chat(dflt, msg)
                     out["pid"] = dflt
                     return self._send(200, json.dumps(out, ensure_ascii=False).encode("utf-8"))
-                out = pipeline_run(msg)
-                return self._send(200, json.dumps(out, ensure_ascii=False).encode("utf-8"))
+                job = _start_job(lambda: pipeline_run(msg))
+                return self._send(200, json.dumps({
+                    "ok": True, "pending": True, "job": job, "pid": "",
+                    "reply": "已受理：正在生成项目与需求，页面会自动刷新结果。",
+                }, ensure_ascii=False).encode("utf-8"))
             # 任意项目里点名/运行另一个项目 → 转到那个项目执行，避免停错项目里答非所问
             tgt = run_directive(msg) or exact_project(msg)
             if tgt and tgt != pid and not _analyze_chat(pid, msg).get("相关"):
@@ -2020,6 +2052,22 @@ function bindComposer(){
   btn.onclick=send; ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}};
   ta.focus();
 }
+async function pollJob(id){
+  for(let i=0;i<300;i++){
+    await new Promise(r=>setTimeout(r,3000));
+    try{
+      const s=await (await fetch("/api/job?id="+encodeURIComponent(id))).json();
+      if(s.status==="done"||s.status==="error"){
+        $("#hint").textContent=(s.status==="error")?("执行失败："+s.error):"";
+        await loadProjects();
+        if(s.result&&s.result.pid&&s.result.pid!==cur){cur=s.result.pid;detail=null;}
+        await loadDetail(true); if(cur) await loadReqs();
+        return;
+      }
+    }catch(e){}
+  }
+  $("#hint").textContent="";
+}
 async function send(){
   const ta=$("#input"); if(!ta||sending)return;
   const msg=ta.value.trim(); if(!msg)return;
@@ -2030,6 +2078,14 @@ async function send(){
       body:JSON.stringify({pid:cur,message:msg})});
     const o=await r.json();
     if(!r.ok)throw new Error(o.error||"发送失败");
+    if(o.pending&&o.job){
+      $("#hint").textContent="执行中，完成后自动刷新…";
+      pollJob(o.job);
+      sending=false;
+      if($("#input")){$("#input").disabled=false; $("#send").disabled=false; $("#input").focus();}
+      return;
+    }
+    $("#hint").textContent="";
     if(o.pid&&o.pid!==cur){cur=o.pid;detail=null;await loadProjects();await loadDetail(true);await loadReqs();}
     else await loadDetail(true);
   }catch(e){$("#cerr").textContent=e.message; $("#hint").textContent="";}

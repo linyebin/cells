@@ -52,3 +52,10 @@ python monitor/web.py                  # http://127.0.0.1:8090
 ## Statement
 This project mainly explores a requirement-generation direction that resembles life. It favors the view that life is built not from complex algorithms, but from the accumulation of simple requirement patterns.
 The code is in the R&D stage and may have many issues. Those interested in this direction are welcome to explore and research together.
+
+## Environment variables (optional)
+- `CELL_WORD_SRC`: source dir of the text-to-image project
+- `CELL_WORD_RUNNER`: path to the text-to-image runner
+- `CELL_WORD_TARGET`: text-to-image service dir
+- `CELL_SNAKE_DIR`: live snake service dir
+Defaults fall back to repo-relative paths.
