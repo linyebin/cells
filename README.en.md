@@ -1,3 +1,5 @@
+English | [简体中文](README.md)
+
 # cell
 
 AI can do many things, even beyond human capability. What remains are requirements that need to be provided and reviewed by humans. This project attempts to generate a whole requirement and let it execute autonomously.
